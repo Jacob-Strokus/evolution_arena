@@ -11,6 +11,18 @@ from enum import Enum
 class SpeciesType(Enum):
     HERBIVORE = "herbivore"
     CARNIVORE = "carnivore"
+    
+class TeamType(Enum):
+    BLUE_TEAM = "blue_team"      # Speed & Agility specialists
+    RED_TEAM = "red_team"        # Strength & Combat specialists  
+    GREEN_TEAM = "green_team"    # Intelligence & Strategy specialists
+    YELLOW_TEAM = "yellow_team"  # Endurance & Resource specialists
+
+class CombatResult(Enum):
+    VICTORY = "victory"
+    DEFEAT = "defeat"
+    ESCAPE = "escape"
+    STALEMATE = "stalemate"
 
 @dataclass
 class Position:
@@ -119,6 +131,175 @@ class Agent:
         
         # Death conditions
         if self.energy <= 0 or self.age > 2000:
+            self.is_alive = False
+
+class WarriorAgent(Agent):
+    """Enhanced Agent for multi-team warfare simulation"""
+    
+    def __init__(self, team_type: TeamType, position: Position, agent_id: int):
+        # Initialize with a dummy species type for parent class
+        super().__init__(SpeciesType.HERBIVORE, position, agent_id)
+        
+        # Override with team-specific attributes
+        self.team_type = team_type
+        self.species_type = team_type  # For compatibility
+        
+        # Combat attributes
+        self.health = 100
+        self.max_health = 100
+        self.armor = 0
+        self.damage = 10
+        self.combat_cooldown = 0
+        self.kills = 0
+        self.combat_experience = 0
+        
+        # Team-specific evolutionary traits
+        self.special_traits = self._initialize_team_traits()
+        
+        # Combat history for fitness
+        self.battles_won = 0
+        self.battles_lost = 0
+        self.damage_dealt = 0
+        self.damage_taken = 0
+        
+        # Initialize team-specific base stats
+        self._set_team_attributes()
+    
+    def _initialize_team_traits(self) -> dict:
+        """Initialize team-specific evolutionary traits"""
+        base_traits = {
+            'aggression': 0.5,
+            'intelligence': 0.5,
+            'endurance': 0.5,
+            'agility': 0.5,
+            'cooperation': 0.5,
+            'stealth': 0.5
+        }
+        
+        # Team-specific trait bonuses
+        if self.team_type == TeamType.BLUE_TEAM:
+            base_traits['agility'] = 0.8
+            base_traits['stealth'] = 0.7
+        elif self.team_type == TeamType.RED_TEAM:
+            base_traits['aggression'] = 0.8
+            base_traits['endurance'] = 0.7
+        elif self.team_type == TeamType.GREEN_TEAM:
+            base_traits['intelligence'] = 0.8
+            base_traits['cooperation'] = 0.7
+        elif self.team_type == TeamType.YELLOW_TEAM:
+            base_traits['endurance'] = 0.8
+            base_traits['intelligence'] = 0.6
+        
+        return base_traits
+    
+    def _set_team_attributes(self):
+        """Set team-specific base attributes"""
+        if self.team_type == TeamType.BLUE_TEAM:  # Speed & Agility
+            self.max_energy = 150
+            self.speed = 3.5
+            self.vision_range = 18.0
+            self.energy_decay = 0.7
+            self.damage = 8
+            self.armor = 5
+            
+        elif self.team_type == TeamType.RED_TEAM:  # Strength & Combat
+            self.max_energy = 200
+            self.speed = 2.5
+            self.vision_range = 16.0
+            self.energy_decay = 1.0
+            self.damage = 15
+            self.armor = 12
+            self.max_health = 120
+            self.health = 120
+            
+        elif self.team_type == TeamType.GREEN_TEAM:  # Intelligence & Strategy
+            self.max_energy = 180
+            self.speed = 2.8
+            self.vision_range = 22.0
+            self.energy_decay = 0.6
+            self.damage = 10
+            self.armor = 8
+            
+        elif self.team_type == TeamType.YELLOW_TEAM:  # Endurance & Resources
+            self.max_energy = 250
+            self.speed = 2.2
+            self.vision_range = 15.0
+            self.energy_decay = 0.4
+            self.damage = 9
+            self.armor = 10
+            self.reproduction_threshold = 100
+            self.reproduction_cost = 40
+        
+        # Set energy to max for all teams
+        self.energy = self.max_energy
+    
+    def attack(self, target: 'WarriorAgent') -> CombatResult:
+        """Attack another warrior agent"""
+        if self.combat_cooldown > 0 or not target.is_alive:
+            return CombatResult.STALEMATE
+        
+        if target.team_type == self.team_type:
+            return CombatResult.STALEMATE  # No friendly fire
+        
+        # Calculate damage with traits
+        base_damage = self.damage
+        trait_modifier = 1.0 + (self.special_traits['aggression'] - 0.5)
+        actual_damage = max(1, int(base_damage * trait_modifier - target.armor))
+        
+        # Apply damage
+        target.health -= actual_damage
+        target.damage_taken += actual_damage
+        self.damage_dealt += actual_damage
+        
+        # Combat experience
+        self.combat_experience += 1
+        target.combat_experience += 1
+        
+        # Set cooldowns
+        self.combat_cooldown = 10
+        
+        # Check for kill
+        if target.health <= 0:
+            target.is_alive = False
+            self.kills += 1
+            self.battles_won += 1
+            target.battles_lost += 1
+            return CombatResult.VICTORY
+        else:
+            return CombatResult.DEFEAT
+    
+    def evolve_traits(self, mutation_strength: float = 0.1):
+        """Evolve special traits based on performance"""
+        for trait in self.special_traits:
+            if random.random() < 0.3:  # 30% chance to mutate each trait
+                mutation = random.gauss(0, mutation_strength)
+                self.special_traits[trait] = max(0.0, min(1.0, 
+                    self.special_traits[trait] + mutation))
+    
+    def get_team_color(self) -> str:
+        """Return color for visualization"""
+        color_map = {
+            TeamType.BLUE_TEAM: 'blue',
+            TeamType.RED_TEAM: 'red', 
+            TeamType.GREEN_TEAM: 'green',
+            TeamType.YELLOW_TEAM: 'yellow'
+        }
+        return color_map.get(self.team_type, 'gray')
+    
+    def update(self):
+        """Update warrior agent state"""
+        super().update()
+        
+        # Reduce combat cooldown
+        if self.combat_cooldown > 0:
+            self.combat_cooldown -= 1
+        
+        # Health regeneration (slow)
+        if self.health < self.max_health and self.age % 50 == 0:
+            self.health = min(self.max_health, self.health + 1)
+        
+        # Death from health loss
+        if self.health <= 0:
             self.is_alive = False
 
 class Environment:
@@ -279,169 +460,233 @@ class Environment:
                     nearest_distance = distance
         
         return nearest_prey
+
+class WarEnvironment(Environment):
+    """Enhanced environment for multi-team warfare simulation"""
     
-    def find_nearest_threat(self, prey: Agent) -> Optional[Agent]:
-        """Find the nearest carnivore within vision range"""
-        if prey.species_type != SpeciesType.HERBIVORE:
-            return None
-            
-        nearest_threat = None
-        nearest_distance = float('inf')
+    def __init__(self, width: int = 300, height: int = 300):
+        self.width = width
+        self.height = height
+        self.warriors: List[WarriorAgent] = []
+        self.food_sources: List[Food] = []
+        self.time_step = 0
+        self.next_agent_id = 1
         
-        for agent in self.agents:
-            if (agent.species_type == SpeciesType.CARNIVORE and 
-                agent.is_alive and agent != prey):
-                distance = prey.position.distance_to(agent.position)
-                if distance <= prey.vision_range and distance < nearest_distance:
-                    nearest_threat = agent
-                    nearest_distance = distance
+        # War-specific tracking
+        self.team_stats = {
+            TeamType.BLUE_TEAM: {'count': 0, 'kills': 0, 'territory': 0},
+            TeamType.RED_TEAM: {'count': 0, 'kills': 0, 'territory': 0},
+            TeamType.GREEN_TEAM: {'count': 0, 'kills': 0, 'territory': 0},
+            TeamType.YELLOW_TEAM: {'count': 0, 'kills': 0, 'territory': 0}
+        }
         
-        return nearest_threat
+        # Team territories (spawn zones)
+        self.territories = {
+            TeamType.BLUE_TEAM: {'x': width*0.2, 'y': height*0.2, 'radius': 30},
+            TeamType.RED_TEAM: {'x': width*0.8, 'y': height*0.2, 'radius': 30},
+            TeamType.GREEN_TEAM: {'x': width*0.2, 'y': height*0.8, 'radius': 30},
+            TeamType.YELLOW_TEAM: {'x': width*0.8, 'y': height*0.8, 'radius': 30}
+        }
+        
+        self._initialize_war_environment()
     
-    def attempt_hunt(self, predator: Agent, prey: Agent) -> bool:
-        """Attempt to hunt prey if close enough"""
-        distance = predator.position.distance_to(prey.position)
-        if distance <= 5.0:  # Increased hunt range
-            # Improved success calculation based on multiple factors
-            energy_factor = min(0.8, predator.energy / 80)  # Lower energy threshold
-            size_factor = 0.9 if prey.energy < predator.energy else 0.6  # Easier to hunt smaller prey
-            health_factor = 0.1 if prey.energy < 20 else 0.0  # Bonus for hunting weak prey
+    def _initialize_war_environment(self):
+        """Initialize the war environment with teams and resources"""
+        # Create initial warriors for each team
+        for team_type in TeamType:
+            self._spawn_team(team_type, 8)  # 8 warriors per team
+        
+        # Create strategic food sources
+        self._initialize_strategic_food()
+    
+    def _spawn_team(self, team_type: TeamType, count: int):
+        """Spawn warriors for a specific team in their territory"""
+        territory = self.territories[team_type]
+        
+        for _ in range(count):
+            # Spawn within team territory
+            angle = random.uniform(0, 2 * math.pi)
+            radius = random.uniform(5, territory['radius'])
             
-            hunt_success_chance = min(0.9, energy_factor + size_factor + health_factor)
+            pos = Position(
+                territory['x'] + math.cos(angle) * radius,
+                territory['y'] + math.sin(angle) * radius
+            )
             
-            if random.random() < hunt_success_chance:
-                # Successful hunt with better energy transfer
-                energy_gained = int(prey.energy * 0.8)  # 80% energy transfer efficiency
-                predator.energy = min(predator.max_energy, predator.energy + energy_gained)
-                prey.is_alive = False
-                return True
-        return False
+            # Keep within bounds
+            pos.x = max(10, min(self.width - 10, pos.x))
+            pos.y = max(10, min(self.height - 10, pos.y))
+            
+            warrior = WarriorAgent(team_type, pos, self.next_agent_id)
+            self.warriors.append(warrior)
+            self.next_agent_id += 1
+    
+    def _initialize_strategic_food(self):
+        """Create strategic food placement to encourage conflict"""
+        # Central contested resources
+        center_x, center_y = self.width // 2, self.height // 2
+        for _ in range(15):
+            pos = Position(
+                center_x + random.uniform(-40, 40),
+                center_y + random.uniform(-40, 40)
+            )
+            self.food_sources.append(Food(pos, energy_value=60))  # High-value food
+        
+        # Scattered resources
+        for _ in range(25):
+            pos = Position(
+                random.uniform(50, self.width - 50),
+                random.uniform(50, self.height - 50)
+            )
+            self.food_sources.append(Food(pos, energy_value=30))
     
     def step(self):
-        """Execute one simulation step"""
+        """Execute one simulation step with combat"""
         self.time_step += 1
-        new_agents = []
         
-        # Update all agents
-        for agent in self.agents:
-            if not agent.is_alive:
-                continue
+        # Update all warriors
+        for warrior in self.warriors[:]:  # Copy list to avoid modification issues
+            if warrior.is_alive:
+                warrior.update()
+                self.keep_agent_in_bounds(warrior)
                 
-            # Basic AI behavior
-            if agent.species_type == SpeciesType.HERBIVORE:
-                # Herbivore behavior: Find food, avoid predators, reproduce
-                threat = self.find_nearest_threat(agent)
-                if threat and agent.position.distance_to(threat.position) < 15:
-                    # Run away from predators
-                    agent.move_away_from(threat.position, speed_multiplier=1.5)
-                else:
-                    # Look for food
-                    food = self.find_nearest_food(agent)
-                    if food:
-                        if agent.position.distance_to(food.position) < 2.0:
-                            # Eat food
-                            agent.energy = min(agent.max_energy, agent.energy + food.energy_value)
-                            food.is_available = False
-                            food.current_regen = 0
-                        else:
-                            # Move towards food
-                            agent.move_towards(food.position)
-                    else:
-                        # Wander randomly
-                        agent.random_move()
-                
-                # Try to reproduce
-                if agent.can_reproduce():
-                    offspring = agent.reproduce()
+                # Neural decision making (if warrior has neural network)
+                if hasattr(warrior, 'neural_move'):
+                    offspring = warrior.neural_move(self)
                     if offspring:
-                        new_agents.append(offspring)
-            
-            else:  # CARNIVORE
-                # Carnivore behavior: Hunt herbivores, reproduce
-                prey = self.find_nearest_prey(agent)
-                if prey:
-                    # Try to hunt
-                    if self.attempt_hunt(agent, prey):
-                        pass  # Successful hunt handled in attempt_hunt
-                    else:
-                        # Move towards prey
-                        agent.move_towards(prey.position, speed_multiplier=1.2)
+                        self.warriors.append(offspring)
                 else:
-                    # Wander randomly if no prey in sight
-                    agent.random_move()
-                
-                # Try to reproduce
-                if agent.can_reproduce():
-                    offspring = agent.reproduce()
-                    if offspring:
-                        new_agents.append(offspring)
-            
-            # Update agent state
-            agent.update()
-            
-            # Keep agent in bounds
-            self.keep_agent_in_bounds(agent)
+                    # Basic AI behavior
+                    self._basic_warrior_ai(warrior)
+            else:
+                self.warriors.remove(warrior)
         
-        # Add new offspring
-        for new_agent in new_agents:
-            self.keep_agent_in_bounds(new_agent)
-            self.agents.append(new_agent)
-            self.next_agent_id += 1
+        # Process combat
+        self._process_combat()
         
-        # Remove dead agents
-        self.agents = [agent for agent in self.agents if agent.is_alive]
+        # Update food
+        self._update_food()
         
-        # Regenerate food
+        # Update team statistics
+        self._update_team_stats()
+        
+        # Check victory conditions
+        return self._check_victory()
+    
+    def _update_food(self):
+        """Update food sources"""
         for food in self.food_sources:
             if not food.is_available:
                 food.current_regen += 1
                 if food.current_regen >= food.regeneration_time:
                     food.is_available = True
+                    food.current_regen = 0
     
-    def get_population_stats(self) -> dict:
-        """Get current population statistics"""
-        herbivore_count = sum(1 for agent in self.agents 
-                            if agent.species_type == SpeciesType.HERBIVORE and agent.is_alive)
-        carnivore_count = sum(1 for agent in self.agents 
-                            if agent.species_type == SpeciesType.CARNIVORE and agent.is_alive)
+    def keep_agent_in_bounds(self, agent):
+        """Ensure agent stays within environment boundaries"""
+        agent.position.x = max(0, min(self.width, agent.position.x))
+        agent.position.y = max(0, min(self.height, agent.position.y))
+    
+    def find_nearest_food(self, agent) -> Optional['Food']:
+        """Find the nearest available food source within vision range"""
+        nearest_food = None
+        nearest_distance = float('inf')
         
-        avg_herbivore_energy = 0
-        avg_carnivore_energy = 0
+        for food in self.food_sources:
+            if food.is_available:
+                distance = agent.position.distance_to(food.position)
+                if distance <= agent.vision_range and distance < nearest_distance:
+                    nearest_food = food
+                    nearest_distance = distance
         
-        if herbivore_count > 0:
-            avg_herbivore_energy = sum(agent.energy for agent in self.agents 
-                                     if agent.species_type == SpeciesType.HERBIVORE and agent.is_alive) / herbivore_count
+        return nearest_food
+    
+    def _basic_warrior_ai(self, warrior: WarriorAgent):
+        """Basic AI for warriors without neural networks"""
+        # Look for enemies
+        enemy = self._find_nearest_enemy(warrior)
+        if enemy and warrior.position.distance_to(enemy.position) <= warrior.vision_range:
+            if warrior.position.distance_to(enemy.position) <= 5:
+                # Attack if close
+                warrior.attack(enemy)
+            else:
+                # Move towards enemy
+                warrior.move_towards(enemy.position)
+        else:
+            # Look for food if no enemies
+            food = self.find_nearest_food(warrior)
+            if food:
+                warrior.move_towards(food.position)
+            else:
+                warrior.random_move()
+    
+    def _find_nearest_enemy(self, warrior: WarriorAgent) -> Optional[WarriorAgent]:
+        """Find nearest enemy warrior"""
+        nearest_enemy = None
+        nearest_distance = float('inf')
         
-        if carnivore_count > 0:
-            avg_carnivore_energy = sum(agent.energy for agent in self.agents 
-                                     if agent.species_type == SpeciesType.CARNIVORE and agent.is_alive) / carnivore_count
+        for other in self.warriors:
+            if (other.team_type != warrior.team_type and 
+                other.is_alive and other != warrior):
+                distance = warrior.position.distance_to(other.position)
+                if distance < nearest_distance:
+                    nearest_enemy = other
+                    nearest_distance = distance
         
-        available_food = sum(1 for food in self.food_sources if food.is_available)
+        return nearest_enemy
+    
+    def _process_combat(self):
+        """Process combat between nearby warriors"""
+        for i, warrior1 in enumerate(self.warriors):
+            if not warrior1.is_alive or warrior1.combat_cooldown > 0:
+                continue
+                
+            for warrior2 in self.warriors[i+1:]:
+                if not warrior2.is_alive or warrior2.team_type == warrior1.team_type:
+                    continue
+                
+                distance = warrior1.position.distance_to(warrior2.position)
+                if distance <= 8:  # Combat range
+                    # Both warriors can attack
+                    result1 = warrior1.attack(warrior2)
+                    if warrior2.is_alive and warrior2.combat_cooldown == 0:
+                        result2 = warrior2.attack(warrior1)
+    
+    def _update_team_stats(self):
+        """Update team statistics"""
+        for team_type in TeamType:
+            team_warriors = [w for w in self.warriors if w.team_type == team_type and w.is_alive]
+            self.team_stats[team_type]['count'] = len(team_warriors)
+            self.team_stats[team_type]['kills'] = sum(w.kills for w in team_warriors)
+    
+    def _check_victory(self) -> Optional[TeamType]:
+        """Check if any team has won"""
+        alive_teams = set()
+        for warrior in self.warriors:
+            if warrior.is_alive:
+                alive_teams.add(warrior.team_type)
         
-        return {
+        if len(alive_teams) <= 1:
+            return list(alive_teams)[0] if alive_teams else None
+        
+        return None
+    
+    def get_war_stats(self) -> dict:
+        """Get comprehensive war statistics"""
+        stats = {
             'time_step': self.time_step,
-            'herbivore_count': herbivore_count,
-            'carnivore_count': carnivore_count,
-            'total_population': herbivore_count + carnivore_count,
-            'avg_herbivore_energy': round(avg_herbivore_energy, 1),
-            'avg_carnivore_energy': round(avg_carnivore_energy, 1),
-            'available_food': available_food
+            'teams': {},
+            'total_warriors': len([w for w in self.warriors if w.is_alive])
         }
-
-if __name__ == "__main__":
-    # Quick test when running ecosystem.py directly
-    print("🧪 Testing Ecosystem Core Functionality")
-    print("=" * 60)
-    env = Environment()
-    print(f"✅ Environment created: {len(env.agents)} agents, {len(env.food_sources)} food sources")
-    
-    # Run a quick simulation test
-    print("🏃 Running 100 simulation steps...")
-    for i in range(100):
-        env.step()
-        if i % 20 == 0:
-            stats = env.get_population_stats()
-            print(f"Step {i}: H={stats['herbivore_count']}, C={stats['carnivore_count']}")
-    
-    final_stats = env.get_population_stats()
-    print(f"✅ Test complete! Final: H={final_stats['herbivore_count']}, C={final_stats['carnivore_count']}")
+        
+        for team_type in TeamType:
+            team_warriors = [w for w in self.warriors if w.team_type == team_type and w.is_alive]
+            stats['teams'][team_type.value] = {
+                'count': len(team_warriors),
+                'total_kills': sum(w.kills for w in team_warriors),
+                'avg_health': sum(w.health for w in team_warriors) / len(team_warriors) if team_warriors else 0,
+                'avg_energy': sum(w.energy for w in team_warriors) / len(team_warriors) if team_warriors else 0,
+                'color': team_warriors[0].get_team_color() if team_warriors else 'gray'
+            }
+        
+        return stats
